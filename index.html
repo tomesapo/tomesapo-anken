@@ -1779,8 +1779,13 @@ function addStaff(custId, baseId) {
 function deleteStaff(custId, baseId, staffId) {
   const cust = getCustomer(custId);
   const base = cust && cust.bases.find(b => b.id === baseId);
-  if (base) base.staff = base.staff.filter(s => s.id !== staffId);
-  renderMaster(); saveMasterToFS();
+  const staff = base && base.staff.find(s => s.id === staffId);
+  const name = staff ? staff.name : '';
+  openConfirm('担当者 <strong>' + esc(name || '（無題）') + '</strong> を削除しますか？', () => {
+    if (base) base.staff = base.staff.filter(s => s.id !== staffId);
+    renderMaster(); saveMasterToFS();
+    showToast('担当者を削除しました');
+  });
 }
 function updateStaffField(custId, baseId, staffId, field, val) {
   const cust = getCustomer(custId);
