@@ -4008,7 +4008,9 @@ function renderCards(){
       '<div><span class="lbl">顧客</span>'+esc(c.customerName||'—')+'</div>'+
       '<div><span class="lbl">現場</span>'+esc(c.siteName||'—')+'</div>'+
       '<div><span class="lbl">担当者</span>'+esc(c.staffName||'—')+'</div>'+
+      '<div><span class="lbl">依頼台数</span>'+(c.requestUnits!=null&&c.requestUnits!==''?c.requestUnits+' 台':'—')+'</div>'+
       '<div><span class="lbl">依頼開始</span>'+(fmtDate(c.requestStart)||'—')+'</div>'+
+      '<div><span class="lbl">依頼終了</span>'+(fmtDate(c.requestEnd)||'—')+'</div>'+
       '</div>'+amtHtml+'</div>';
   }).join('');
 }
