@@ -622,6 +622,7 @@
         <button onclick="openMonthlyReport();closeHbMenus()">📋 月次レポート</button>
         <button onclick="openCashflowView();closeHbMenus()">💰 資金繰り予測</button>
         <button onclick="openDepositView();closeHbMenus()">💰 保証金</button>
+        <button onclick="openReportPdfView();closeHbMenus()">📄 経営レポート出力(PDF)</button>
       </div>
     </div>
 
@@ -687,6 +688,9 @@
     </button>
     <button class="drawer-btn" onclick="openRequestStatsView();closeDrawer()">
       📈 依頼数集計
+    </button>
+    <button class="drawer-btn" onclick="openReportPdfView();closeDrawer()">
+      📄 経営レポート(PDF)
     </button>
     <button class="drawer-btn" onclick="openMonthlyReport();closeDrawer()">
       <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>月次レポート
@@ -779,6 +783,49 @@
       <button class="sv-tab" id="svTabSite" onclick="switchSalesTab('site')">📍 現場別</button>
     </div>
     <div class="sv-body" id="svBody"></div>
+  </div>
+</div>
+
+<!-- v111: 📄 経営レポート（PDF）設定モーダル -->
+<div class="sv-overlay hidden" id="reportPdfOverlay">
+  <div class="sv-modal" style="width:min(96vw,560px);height:auto;max-height:90vh">
+    <div class="sv-header">
+      <h2>📄 経営レポート出力(PDF)<span style="font-size:12px;font-weight:normal;color:rgba(255,255,255,.7);margin-left:10px">期間・プリセット選択</span></h2>
+      <button class="sv-close-btn" onclick="closeReportPdfView()">✕ 閉じる</button>
+    </div>
+    <div class="sv-body" style="padding:20px">
+      <div style="display:grid;gap:14px">
+        <div>
+          <label style="font-size:13px;color:#374151;font-weight:600;display:block;margin-bottom:6px">📅 対象期間</label>
+          <select id="rpPeriodPreset" onchange="_rpOnPeriodPresetChange()" style="width:100%;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px"></select>
+        </div>
+        <div id="rpCustomRange" style="display:none;background:#f9fafb;border:1px solid #e5e7eb;border-radius:6px;padding:10px">
+          <div style="font-size:12px;color:#374151;font-weight:600;margin-bottom:6px">任意範囲（依頼受付日）</div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <input type="date" id="rpDateFrom" style="padding:6px 8px;border:1px solid #d1d5db;border-radius:6px;font-size:12px">
+            <span style="color:#9ca3af">〜</span>
+            <input type="date" id="rpDateTo" style="padding:6px 8px;border:1px solid #d1d5db;border-radius:6px;font-size:12px">
+          </div>
+        </div>
+        <div>
+          <label style="font-size:13px;color:#374151;font-weight:600;display:block;margin-bottom:6px">📋 プリセット</label>
+          <select id="rpPreset" style="width:100%;padding:8px 10px;border:1px solid #d1d5db;border-radius:6px;font-size:13px">
+            <option value="full">全セクション（経営全般レポート）</option>
+            <option value="finance">期次決算用（Section 1・3 中心）</option>
+            <option value="sales">営業振り返り用（Section 2・4・5 中心）</option>
+            <option value="external">取引先向け報告書（Section 1・3）</option>
+          </select>
+        </div>
+        <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:10px;font-size:11px;color:#1e40af;line-height:1.7">
+          💡 新しいウィンドウでレポートが開きます。グラフ描画後に自動で「印刷」ダイアログが開くので、<br>
+          「送信先」で「<b>PDFに保存</b>」を選択してください。
+        </div>
+        <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
+          <button class="btn btn-ghost" onclick="closeReportPdfView()">キャンセル</button>
+          <button class="btn btn-primary" onclick="generateReportPdf()">📄 レポートを生成</button>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -1150,7 +1197,22 @@
       <div class="form-section">
         <div class="form-section-title">案件メモ</div>
         <div class="form-grid">
-          <div class="form-group span-3"><textarea id="f_caseNote" placeholder="案件に関するメモを入力" style="min-height:90px"></textarea></div>
+          <!-- v111: 失注理由（ステータスが失注の場合に活用） -->
+          <div class="form-group"><label>失注理由カテゴリ <span class="auto-tag">集計用</span></label>
+            <select id="f_lossReasonCategory">
+              <option value="">（未選択）</option>
+              <option value="価格">価格（高い）</option>
+              <option value="立地">立地・距離</option>
+              <option value="台数不足">希望台数が揃わず</option>
+              <option value="期間不一致">期間が合わない</option>
+              <option value="競合採用">競合他社に決定</option>
+              <option value="顧客都合">顧客都合（キャンセル等）</option>
+              <option value="物件なし">該当物件なし</option>
+              <option value="その他">その他</option>
+            </select>
+          </div>
+          <div class="form-group span-2"><label>失注理由メモ</label><input type="text" id="f_lossReasonNote" placeholder="具体的な理由（任意）"></div>
+          <div class="form-group span-3"><label>案件メモ</label><textarea id="f_caseNote" placeholder="案件に関するメモを入力" style="min-height:90px"></textarea></div>
         </div>
       </div>
       <div class="form-section">
@@ -3337,7 +3399,7 @@ function populateCustomerSelectOnly() {
 const FORM_FIELDS=['f_caseNo','f_siteName','f_siteAddress','f_requestUnits','f_requestNote',
   'f_receptionDate','f_requestStart','f_requestEnd','f_proposalDate','f_estSales','f_estPurchase','f_estProfit',
   'f_orderDate','f_contractStart','f_contractEnd','f_fixedSales','f_fixedPurchase','f_fixedProfit',
-  'f_taxIncludedSales','f_fixedUnits','f_invoiceDate','f_paymentDue','f_paymentDate','f_paymentAmount','f_caseNote',
+  'f_taxIncludedSales','f_fixedUnits','f_invoiceDate','f_paymentDue','f_paymentDate','f_paymentAmount','f_caseNote','f_lossReasonCategory','f_lossReasonNote',
   'f_surveyMemo'/* v111: 調査メモ */];
 function clearForm() {
   FORM_FIELDS.forEach(fid=>{const el=document.getElementById(fid);if(el){el.value='';el.style.color='';}});
@@ -3402,6 +3464,8 @@ function populateForm(c) {
   document.getElementById('f_paymentDate').value=c.paymentDate||'';
   document.getElementById('f_paymentAmount').value=c.paymentAmount!=null?c.paymentAmount:'';
   document.getElementById('f_caseNote').value=c.caseNote||'';
+  if(document.getElementById('f_lossReasonCategory')) document.getElementById('f_lossReasonCategory').value = c.lossReasonCategory||'';
+  if(document.getElementById('f_lossReasonNote')) document.getElementById('f_lossReasonNote').value = c.lossReasonNote||'';
   // v111: 調査メモ
   var _smEl=document.getElementById('f_surveyMemo'); if(_smEl)_smEl.value=c.surveyMemo||'';
   const ctEl2=document.getElementById('f_caseType');if(ctEl2)ctEl2.value=c.caseType||'通常';
@@ -3571,6 +3635,8 @@ async function saveCase() {
     feeBreakdownLabel: document.getElementById('f_feeBreakdownLabel')?.value || '業者費用',
     agencyFeeUnit: (function(){var v=parseInt(document.getElementById('f_agencyFeeUnit')?.value);return isNaN(v)?null:v;})(),
     caseNote:document.getElementById('f_caseNote').value.trim(),
+    lossReasonCategory:(document.getElementById('f_lossReasonCategory')?.value||''),
+    lossReasonNote:(document.getElementById('f_lossReasonNote')?.value||'').trim(),
     surveyMemo:(document.getElementById('f_surveyMemo')?document.getElementById('f_surveyMemo').value:''), // v111: 調査メモ（前後空白はあえて削らない＝追記日時の整形をユーザに任せる）
     caseType:document.getElementById('f_caseType')?.value||'通常',
     branchId:document.getElementById('f_branchId')?.value||'',
@@ -11391,6 +11457,535 @@ function exportFreeeCSV() {
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   showToast(targets.length + '件をfreee CSVで出力しました');
+}
+
+// ═══════════════════════════════════════════════
+// ── 📄 経営レポート（PDF出力） ──
+// ═══════════════════════════════════════════════
+function openReportPdfView() {
+  // 期間プリセットを構築
+  const current = Math.max(1, calcPeriod(new Date().getFullYear(), new Date().getMonth()));
+  const used = new Set();
+  (cases||[]).forEach(c => {
+    const d = c.receptionDate || '';
+    if (d) { const dt=new Date(d+'T00:00:00'); if (!isNaN(dt)) used.add(calcPeriod(dt.getFullYear(),dt.getMonth())); }
+  });
+  used.add(current);
+  const periods = [...used].filter(p=>p>=1).sort((a,b)=>b-a);
+  const sel = document.getElementById('rpPeriodPreset');
+  let opts = '';
+  periods.forEach(p => {
+    const sy = periodStartYear(p);
+    const prefix = (p===current) ? '今期 第'+p+'期' : '第'+p+'期';
+    opts += '<option value="period-'+p+'"'+(p===current?' selected':'')+'>'+prefix+'（'+sy+'/6〜'+(sy+1)+'/5）</option>';
+  });
+  opts += '<option value="all">全期間（累計）</option>';
+  opts += '<option value="custom">任意範囲を指定…</option>';
+  sel.innerHTML = opts;
+  _rpOnPeriodPresetChange();
+  document.getElementById('reportPdfOverlay').classList.remove('hidden');
+}
+function closeReportPdfView() {
+  document.getElementById('reportPdfOverlay').classList.add('hidden');
+}
+function _rpOnPeriodPresetChange() {
+  const v = document.getElementById('rpPeriodPreset').value;
+  document.getElementById('rpCustomRange').style.display = (v === 'custom') ? 'block' : 'none';
+}
+
+// 期間解決：{from,to,label} を返す
+function _rpResolvePeriod() {
+  const v = document.getElementById('rpPeriodPreset').value;
+  if (v === 'all') return { from: '', to: '', label: '全期間（累計）' };
+  if (v === 'custom') {
+    const f = document.getElementById('rpDateFrom').value || '';
+    const t = document.getElementById('rpDateTo').value || '';
+    return { from: f, to: t, label: '任意範囲 '+(f||'開始〜')+' 〜 '+(t||'〜現在') };
+  }
+  if (v.startsWith('period-')) {
+    const p = parseInt(v.replace('period-',''));
+    const sy = periodStartYear(p);
+    const from = sy + '-06-01';
+    const to = (sy+1) + '-05-31';
+    return { from, to, label: '第'+p+'期（'+sy+'/6/1〜'+(sy+1)+'/5/31）', periodNo: p };
+  }
+  return { from:'', to:'', label:'全期間' };
+}
+
+function generateReportPdf() {
+  const periodSel = _rpResolvePeriod();
+  const preset = document.getElementById('rpPreset').value || 'full';
+  // プリセット→セクション有効化
+  const sections = {
+    full:     { s1:true, s2:true, s3:true, s4:true, s5:true, s6:true },
+    finance:  { s1:true, s2:false, s3:true, s4:false, s5:false, s6:true },
+    sales:    { s1:true, s2:true, s3:false, s4:true, s5:true, s6:false },
+    external: { s1:true, s2:false, s3:true, s4:false, s5:false, s6:false }
+  }[preset] || { s1:true, s2:true, s3:true, s4:true, s5:true, s6:true };
+
+  const today = _todayLocalISO();
+  const branch = (masterData.companyBranches||[]).find(x => x.isDefault && !x.deleted) || (masterData.companyBranches||[]).find(x => !x.deleted) || {};
+  const companyName = branch.name || '（会社名未設定）';
+  // データ集計
+  const data = _rpAggregate(periodSel);
+
+  // 新しいウィンドウでレポートHTMLを開く
+  const w = window.open('', '_blank', 'width=900,height=1000');
+  if (!w) { alert('ポップアップがブロックされました。ブラウザの設定で許可してください。'); return; }
+  const html = _rpBuildHtml({ data, periodSel, preset, sections, companyName, today });
+  w.document.open();
+  w.document.write(html);
+  w.document.close();
+}
+
+// 集計
+function _rpAggregate(periodSel) {
+  const from = periodSel.from, to = periodSel.to;
+  function inPeriodByReception(c) {
+    if (!from && !to) return true;
+    const d = c.receptionDate || '';
+    if (!d) return false;
+    if (from && d < from) return false;
+    if (to && d > to) return false;
+    return true;
+  }
+  function inPeriodByContract(c) {
+    if (!from && !to) return true;
+    const cs = c.contractStart || '';
+    const match = cs && (!from || cs >= from) && (!to || cs <= to);
+    if (match) return true;
+    return (c.parkingLots||[]).some(pl => {
+      if (!pl || !pl.contractStart) return false;
+      if (from && pl.contractStart < from) return false;
+      if (to && pl.contractStart > to) return false;
+      return true;
+    });
+  }
+  const todayStr = _todayLocalISO();
+  function isSettled(c) {
+    const CP = ['契約中','未請求','請求済','入金済'];
+    if (CP.includes(c.status)) return true;
+    if (c.status === '失注') return true;
+    if (c.requestStart && c.requestStart <= todayStr) return true;
+    return false;
+  }
+
+  const activeCases = (cases||[]).filter(c => !c.deleted);
+  const requestsInPeriod = activeCases.filter(inPeriodByReception);
+  const salesCases = activeCases.filter(c => ['未請求','請求済','入金済'].includes(c.status) && inPeriodByContract(c));
+
+  // Section1: サマリー
+  const CP = ['契約中','未請求','請求済','入金済'];
+  const totReq = requestsInPeriod.length;
+  const totOrdered = requestsInPeriod.filter(c => CP.includes(c.status)).length;
+  const totLost = requestsInPeriod.filter(c => c.status === '失注').length;
+  const totSettled = requestsInPeriod.filter(isSettled).length;
+  const totNormal = requestsInPeriod.filter(c => !c.caseType || c.caseType==='通常').length;
+  const totAdd = requestsInPeriod.filter(c => c.caseType==='追加').length;
+  const totExt = requestsInPeriod.filter(c => c.caseType==='延長').length;
+  const siteSet = new Set();
+  requestsInPeriod.forEach(c => { const b = c.parentCaseNo || c.caseNo || ''; if (b) siteSet.add(b); });
+  const customerSet = new Set(requestsInPeriod.map(c => c.customerName || '（未設定）'));
+  let totReqUnits = 0, totReqUnitsCount = 0, totContractUnits = 0;
+  requestsInPeriod.forEach(c => {
+    const ru = parseInt(c.requestUnits);
+    if (!isNaN(ru) && ru > 0) { totReqUnits += ru; totReqUnitsCount++; }
+    (c.parkingLots||[]).forEach(pl => {
+      if (!pl || !pl.contractStart || !pl.contractEnd) return;
+      const u = parseInt(pl.units)||0; if (u>0) totContractUnits += u;
+    });
+  });
+
+  // 売上集計（契約開始日ベース）
+  let totSales = 0, totPurchase = 0;
+  const salesByCustomer = {};
+  const salesBySite = {};
+  salesCases.forEach(c => {
+    let cs = 0, cp = 0;
+    (c.parkingLots||[]).forEach(function(pl){
+      var r = _plFixedTotalsAllPeriod(pl, c);
+      cs += r.sales || 0;
+      cp += r.purchase || 0;
+    });
+    totSales += cs; totPurchase += cp;
+    const ck = c.customerName || '（未設定）';
+    if (!salesByCustomer[ck]) salesByCustomer[ck] = { name:ck, sales:0, purchase:0, count:0 };
+    salesByCustomer[ck].sales += cs; salesByCustomer[ck].purchase += cp; salesByCustomer[ck].count++;
+    const sk = (c.parentCaseNo || c.caseNo || '') + ' | ' + (c.siteName || '');
+    if (!salesBySite[sk]) salesBySite[sk] = { key:sk, siteName:c.siteName||'-', customerName:c.customerName||'-', sales:0, purchase:0 };
+    salesBySite[sk].sales += cs; salesBySite[sk].purchase += cp;
+  });
+  const totProfit = totSales - totPurchase;
+
+  // Section2: 顧客別依頼集計
+  const custReqMap = {};
+  requestsInPeriod.forEach(c => {
+    const k = c.customerName || '（未設定）';
+    if (!custReqMap[k]) custReqMap[k] = { name:k, total:0, ordered:0, lost:0, settled:0, reqUnits:0, contractUnits:0 };
+    const g = custReqMap[k];
+    g.total++;
+    if (CP.includes(c.status)) g.ordered++;
+    if (c.status==='失注') g.lost++;
+    if (isSettled(c)) g.settled++;
+    const ru = parseInt(c.requestUnits); if (!isNaN(ru)&&ru>0) g.reqUnits += ru;
+    (c.parkingLots||[]).forEach(pl => {
+      if (!pl || !pl.contractStart || !pl.contractEnd) return;
+      const u = parseInt(pl.units)||0; if (u>0) g.contractUnits += u;
+    });
+  });
+  const custReqRows = Object.values(custReqMap).sort((a,b)=>b.total-a.total);
+  // 月次推移
+  const monthly = {};
+  requestsInPeriod.forEach(c => {
+    const ym = (c.receptionDate||'').slice(0,7);
+    if (!ym) return;
+    if (!monthly[ym]) monthly[ym] = { normal:0, add:0, ext:0, total:0, reqUnits:0, contractUnits:0 };
+    const m = monthly[ym];
+    m.total++;
+    const t = c.caseType||'通常';
+    if (t==='追加') m.add++; else if (t==='延長') m.ext++; else m.normal++;
+    const ru = parseInt(c.requestUnits); if (!isNaN(ru)&&ru>0) m.reqUnits += ru;
+    (c.parkingLots||[]).forEach(pl => {
+      if (!pl || !pl.contractStart || !pl.contractEnd) return;
+      const u = parseInt(pl.units)||0; if (u>0) m.contractUnits += u;
+    });
+  });
+  const monthlyLabels = Object.keys(monthly).sort();
+
+  // Section3: 売上集計 詳細
+  const custSalesRows = Object.values(salesByCustomer).sort((a,b)=>b.sales-a.sales);
+  const siteSalesRows = Object.values(salesBySite).sort((a,b)=>b.sales-a.sales);
+
+  // Section4: リテンション
+  // 直近12ヶ月以内に2回以上依頼 = リピート顧客
+  const today = new Date(); today.setHours(0,0,0,0);
+  const twelveAgo = new Date(today); twelveAgo.setMonth(twelveAgo.getMonth()-12);
+  const twelveAgoStr = twelveAgo.toISOString().slice(0,10);
+  const custHistoryAll = {};
+  activeCases.forEach(c => {
+    const k = c.customerName || '（未設定）';
+    if (!custHistoryAll[k]) custHistoryAll[k] = { name:k, count:0, recent:0, ltv:0, firstDate:'', lastDate:'', dates:[] };
+    custHistoryAll[k].count++;
+    if (c.receptionDate && c.receptionDate >= twelveAgoStr) custHistoryAll[k].recent++;
+    if (c.receptionDate) custHistoryAll[k].dates.push(c.receptionDate);
+    // LTV = 確定売上合計（全期間）
+    if (['未請求','請求済','入金済'].includes(c.status)) {
+      (c.parkingLots||[]).forEach(pl => {
+        const r = _plFixedTotalsAllPeriod(pl, c);
+        custHistoryAll[k].ltv += r.sales || 0;
+      });
+    }
+  });
+  Object.values(custHistoryAll).forEach(h => {
+    h.dates.sort();
+    h.firstDate = h.dates[0] || '';
+    h.lastDate = h.dates[h.dates.length-1] || '';
+    // 平均依頼間隔（日数）
+    if (h.dates.length >= 2) {
+      let diffSum = 0;
+      for (let i=1; i<h.dates.length; i++) {
+        const d1 = new Date(h.dates[i-1]+'T00:00:00');
+        const d2 = new Date(h.dates[i]+'T00:00:00');
+        diffSum += Math.round((d2-d1)/86400000);
+      }
+      h.avgInterval = Math.round(diffSum / (h.dates.length-1));
+    } else {
+      h.avgInterval = null;
+    }
+  });
+  const repeatCustomers = Object.values(custHistoryAll).filter(h => h.recent >= 2).sort((a,b)=>b.recent-a.recent);
+  const allHistoryRows = Object.values(custHistoryAll).sort((a,b)=>b.ltv-a.ltv);
+
+  // Section5: 営業活動
+  // 進捗別件数（全案件 or 期間内？ → 期間内）
+  const statusCounts = {};
+  ['未調査','調査中','再調査','提案済','未申込','契約中','未請求','請求済','入金済','失注'].forEach(s => statusCounts[s] = 0);
+  requestsInPeriod.forEach(c => { if (statusCounts[c.status]!=null) statusCounts[c.status]++; });
+  // 失注理由集計
+  const lossReasonMap = {};
+  requestsInPeriod.filter(c => c.status==='失注').forEach(c => {
+    const k = c.lossReasonCategory || '（未分類）';
+    if (!lossReasonMap[k]) lossReasonMap[k] = { category:k, count:0, notes:[] };
+    lossReasonMap[k].count++;
+    if (c.lossReasonNote) lossReasonMap[k].notes.push({ caseNo: c.caseNo, customer: c.customerName||'', note: c.lossReasonNote });
+  });
+  const lossReasonRows = Object.values(lossReasonMap).sort((a,b)=>b.count-a.count);
+  // 提案から受注までの平均日数
+  const proposalToOrderDays = [];
+  requestsInPeriod.filter(c => c.proposalDate && c.orderDate).forEach(c => {
+    const p = new Date(c.proposalDate+'T00:00:00');
+    const o = new Date(c.orderDate+'T00:00:00');
+    if (!isNaN(p) && !isNaN(o) && o>=p) proposalToOrderDays.push(Math.round((o-p)/86400000));
+  });
+  const avgProposalToOrder = proposalToOrderDays.length ? Math.round(proposalToOrderDays.reduce((s,v)=>s+v,0)/proposalToOrderDays.length) : null;
+
+  // Section6: 補足
+  const unpaidPLs = [];
+  activeCases.forEach(c => {
+    if (!['契約中','未請求','請求済','入金済'].includes(c.status)) return;
+    (c.parkingLots||[]).forEach((pl,idx) => {
+      if (pl.contractStart && pl.contractEnd && (parseInt(pl.units)||0)>0 && !pl.supplierPaymentDate) {
+        unpaidPLs.push({ caseNo:c.caseNo, siteName:c.siteName, plName:pl.name, supplierName:pl.supplierName, units:pl.units, contractStart:pl.contractStart, contractEnd:pl.contractEnd });
+      }
+    });
+  });
+  const unreturnedDeposits = [];
+  activeCases.forEach(c => {
+    if (!['未請求','請求済','入金済'].includes(c.status)) return;
+    (c.parkingLots||[]).forEach(pl => {
+      const dep = parseFloat(pl.deposit)||0; const u = parseInt(pl.units)||0;
+      if (dep>0 && u>0 && pl.contractStart && pl.contractEnd && !pl.depositReturnedDate) {
+        unreturnedDeposits.push({ caseNo:c.caseNo, siteName:c.siteName, plName:pl.name, supplierName:pl.supplierName, deposit:dep, units:u, total:dep*u, contractEnd:pl.contractEnd });
+      }
+    });
+  });
+  const cancelNoticeRows = [];
+  activeCases.forEach(c => {
+    if (!['契約中','未請求','請求済','入金済'].includes(c.status)) return;
+    (c.parkingLots||[]).forEach(pl => {
+      if (!pl || !pl.cancelNoticeRequired || pl.cancelNoticeSentDate) return;
+      const days = _cancelNoticeDaysRemaining(pl);
+      if (days != null && days <= 30) {
+        cancelNoticeRows.push({ caseNo:c.caseNo, siteName:c.siteName, plName:pl.name, daysRemaining:days, contractEnd:pl.contractEnd });
+      }
+    });
+  });
+
+  return {
+    s1: { totReq, totOrdered, totLost, totSettled, totNormal, totAdd, totExt,
+          siteCount: siteSet.size, customerCount: customerSet.size,
+          totReqUnits, totReqUnitsCount, totContractUnits,
+          totSales, totPurchase, totProfit,
+          avgPerSite: siteSet.size ? Math.round(totSales/siteSet.size) : 0 },
+    s2: { custReqRows, monthly, monthlyLabels },
+    s3: { custSalesRows, siteSalesRows },
+    s4: { repeatCustomers, allHistoryRows, totCustomers: Object.keys(custHistoryAll).length },
+    s5: { statusCounts, lossReasonRows, avgProposalToOrder },
+    s6: { unpaidPLs, unreturnedDeposits, cancelNoticeRows }
+  };
+}
+
+function _rpBuildHtml(ctx) {
+  const d = ctx.data, p = ctx.periodSel, sec = ctx.sections;
+  const fmt = n => (n||0).toLocaleString('ja-JP');
+  const pct = (n,dn) => dn>0 ? (n/dn*100).toFixed(1)+'%' : '-';
+  const esc = s => String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const fmtD = s => { if (!s) return '-'; const p = s.split('-'); return p.length>=3 ? p[0]+'/'+parseInt(p[1])+'/'+parseInt(p[2]) : s; };
+
+  function kpi(label, val, sub, color) {
+    return '<div class="kpi"><div class="kpi-label">'+label+'</div><div class="kpi-value" style="color:'+(color||'#1e3a5f')+'">'+val+'</div>'+(sub?'<div class="kpi-sub">'+sub+'</div>':'')+'</div>';
+  }
+
+  // Section1
+  let s1Html = '';
+  if (sec.s1) {
+    s1Html = '<section class="page"><h2>Section 1 サマリー</h2>'+
+      '<div class="kpi-grid">'+
+        kpi('依頼件数', d.s1.totReq, '通常'+d.s1.totNormal+'/追加'+d.s1.totAdd+'/延長'+d.s1.totExt)+
+        kpi('受注率（全依頼）', pct(d.s1.totOrdered,d.s1.totReq), '受注'+d.s1.totOrdered+'件','#ca8a04')+
+        kpi('受注率（判定済）', pct(d.s1.totOrdered,d.s1.totSettled), '判定済'+d.s1.totSettled+'件','#b45309')+
+        kpi('失注数', d.s1.totLost, pct(d.s1.totLost,d.s1.totReq),'#dc2626')+
+        kpi('現場数', d.s1.siteCount, '案件番号ベース','#15803d')+
+        kpi('顧客数', d.s1.customerCount,'','#9333ea')+
+        kpi('依頼台数合計', d.s1.totReqUnits, d.s1.totReqUnitsCount+'件入力','#0e7490')+
+        kpi('契約台数合計', d.s1.totContractUnits, '契約済PL合算','#0e7490')+
+        kpi('充足率', pct(d.s1.totContractUnits,d.s1.totReqUnits), '契約÷依頼','#b45309')+
+        kpi('確定売上(税別)', '¥'+fmt(d.s1.totSales),'','#1e3a5f')+
+        kpi('確定売上(税込)', '¥'+fmt(Math.round(d.s1.totSales*1.1)),'','#1e3a5f')+
+        kpi('確定粗利', '¥'+fmt(d.s1.totProfit), '粗利率 '+pct(d.s1.totProfit,d.s1.totSales), d.s1.totProfit>=0?'#15803d':'#dc2626')+
+        kpi('現場単価', '¥'+fmt(d.s1.avgPerSite),'/現場','#1e3a5f')+
+      '</div></section>';
+  }
+
+  // Section2
+  let s2Html = '';
+  if (sec.s2) {
+    const top = d.s2.custReqRows.slice(0,15);
+    let rows = top.map(r => {
+      const fulfill = r.reqUnits>0 ? (r.contractUnits/r.reqUnits*100).toFixed(0)+'%' : '-';
+      return '<tr><td>'+esc(r.name)+'</td><td class="num">'+r.total+'</td><td class="num">'+r.ordered+'</td><td class="num">'+pct(r.ordered,r.total)+'</td><td class="num">'+r.lost+'</td><td class="num">'+r.reqUnits+'</td><td class="num">'+r.contractUnits+'</td><td class="num">'+fulfill+'</td></tr>';
+    }).join('');
+    s2Html = '<section class="page"><h2>Section 2 依頼数集計</h2>'+
+      '<h3>顧客別依頼集計（上位15社）</h3>'+
+      '<table class="rp-table"><thead><tr><th>顧客名</th><th>依頼</th><th>受注</th><th>受注率</th><th>失注</th><th>依頼台数</th><th>契約台数</th><th>充足率</th></tr></thead><tbody>'+rows+'</tbody></table>'+
+      '<div class="chart-row">'+
+        '<div class="chart-box"><h3>顧客シェア（依頼件数）</h3><canvas id="rpChartCustPie"></canvas></div>'+
+        '<div class="chart-box"><h3>月次依頼件数推移</h3><canvas id="rpChartMonthly"></canvas></div>'+
+      '</div>'+
+      '<div class="chart-box full"><h3>月次台数推移（依頼 vs 契約）</h3><canvas id="rpChartMonthlyUnits"></canvas></div>'+
+    '</section>';
+  }
+
+  // Section3
+  let s3Html = '';
+  if (sec.s3) {
+    const topCust = d.s3.custSalesRows.slice(0,15);
+    const rowsC = topCust.map(r => {
+      const prof = r.sales - r.purchase;
+      return '<tr><td>'+esc(r.name)+'</td><td class="num">'+r.count+'</td><td class="num">¥'+fmt(r.sales)+'</td><td class="num">¥'+fmt(r.purchase)+'</td><td class="num">¥'+fmt(prof)+'</td><td class="num">'+pct(prof,r.sales)+'</td></tr>';
+    }).join('');
+    const topSite = d.s3.siteSalesRows.slice(0,20);
+    const rowsS = topSite.map(r => {
+      const prof = r.sales - r.purchase;
+      return '<tr><td>'+esc(r.siteName)+'</td><td>'+esc(r.customerName)+'</td><td class="num">¥'+fmt(r.sales)+'</td><td class="num">¥'+fmt(prof)+'</td><td class="num">'+pct(prof,r.sales)+'</td></tr>';
+    }).join('');
+    s3Html = '<section class="page"><h2>Section 3 売上集計</h2>'+
+      '<h3>顧客別売上ランキング（上位15社）</h3>'+
+      '<table class="rp-table"><thead><tr><th>顧客名</th><th>案件</th><th>売上(税別)</th><th>仕入</th><th>粗利</th><th>粗利率</th></tr></thead><tbody>'+rowsC+'</tbody></table>'+
+      '<h3 style="margin-top:14px">現場別売上ランキング（上位20現場）</h3>'+
+      '<table class="rp-table"><thead><tr><th>現場名</th><th>顧客名</th><th>売上(税別)</th><th>粗利</th><th>粗利率</th></tr></thead><tbody>'+rowsS+'</tbody></table>'+
+    '</section>';
+  }
+
+  // Section4 リテンション
+  let s4Html = '';
+  if (sec.s4) {
+    const rep = d.s4.repeatCustomers.slice(0,20);
+    const rowsR = rep.map(r => '<tr><td>'+esc(r.name)+'</td><td class="num">'+r.recent+'</td><td class="num">'+r.count+'</td><td class="num">¥'+fmt(r.ltv)+'</td><td>'+fmtD(r.firstDate)+'</td><td>'+fmtD(r.lastDate)+'</td><td class="num">'+(r.avgInterval!=null?r.avgInterval+'日':'-')+'</td></tr>').join('');
+    const ltv = d.s4.allHistoryRows.slice(0,15);
+    const rowsL = ltv.map(r => '<tr><td>'+esc(r.name)+'</td><td class="num">'+r.count+'</td><td class="num">¥'+fmt(r.ltv)+'</td><td>'+fmtD(r.lastDate)+'</td></tr>').join('');
+    s4Html = '<section class="page"><h2>Section 4 リテンション分析</h2>'+
+      '<p style="font-size:11px;color:#6b7280">リピート基準: 直近12ヶ月以内に 2回以上の依頼</p>'+
+      '<h3>リピート顧客一覧（直近12ヶ月で2回以上依頼・上位20社）</h3>'+
+      '<table class="rp-table"><thead><tr><th>顧客名</th><th>直近12ヶ月</th><th>通算件数</th><th>LTV</th><th>初回依頼</th><th>最終依頼</th><th>平均間隔</th></tr></thead><tbody>'+(rowsR||'<tr><td colspan="7" style="text-align:center;color:#9ca3af">該当なし</td></tr>')+'</tbody></table>'+
+      '<h3 style="margin-top:14px">顧客別LTVランキング（累計売上 上位15社）</h3>'+
+      '<table class="rp-table"><thead><tr><th>顧客名</th><th>案件数</th><th>LTV</th><th>最終依頼</th></tr></thead><tbody>'+rowsL+'</tbody></table>'+
+    '</section>';
+  }
+
+  // Section5 営業活動
+  let s5Html = '';
+  if (sec.s5) {
+    const sc = d.s5.statusCounts;
+    let statusHtml = '<table class="rp-table"><thead><tr><th>ステータス</th><th>件数</th></tr></thead><tbody>';
+    Object.keys(sc).forEach(k => { statusHtml += '<tr><td>'+k+'</td><td class="num">'+sc[k]+'</td></tr>'; });
+    statusHtml += '</tbody></table>';
+    const lr = d.s5.lossReasonRows;
+    let lrHtml = '<table class="rp-table"><thead><tr><th>失注理由カテゴリ</th><th>件数</th><th>備考（代表例）</th></tr></thead><tbody>';
+    lrHtml += (lr.length ? lr.map(r => '<tr><td>'+esc(r.category)+'</td><td class="num">'+r.count+'</td><td style="font-size:10px">'+(r.notes.slice(0,3).map(n=>'・'+esc(n.caseNo)+' '+esc(n.customer)+' - '+esc(n.note)).join('<br>'))+'</td></tr>').join('') : '<tr><td colspan="3" style="text-align:center;color:#9ca3af">失注案件なし</td></tr>');
+    lrHtml += '</tbody></table>';
+    s5Html = '<section class="page"><h2>Section 5 営業活動</h2>'+
+      '<h3>進捗別案件件数（期間内）</h3>'+statusHtml+
+      '<h3 style="margin-top:14px">失注理由カテゴリ別集計</h3>'+lrHtml+
+      '<h3 style="margin-top:14px">提案から受注までの平均日数</h3>'+
+      '<div class="single-stat">'+ (d.s5.avgProposalToOrder!=null ? d.s5.avgProposalToOrder + ' 日' : '-') +'</div>'+
+    '</section>';
+  }
+
+  // Section6 補足
+  let s6Html = '';
+  if (sec.s6) {
+    const up = d.s6.unpaidPLs;
+    let upHtml = '<table class="rp-table"><thead><tr><th>案件番号</th><th>現場</th><th>駐車場</th><th>仕入先</th><th>台数</th><th>契約期間</th></tr></thead><tbody>';
+    upHtml += (up.length ? up.map(r => '<tr><td>'+esc(r.caseNo)+'</td><td>'+esc(r.siteName)+'</td><td>'+esc(r.plName)+'</td><td>'+esc(r.supplierName||'')+'</td><td class="num">'+r.units+'</td><td>'+fmtD(r.contractStart)+' 〜 '+fmtD(r.contractEnd)+'</td></tr>').join('') : '<tr><td colspan="6" style="text-align:center;color:#9ca3af">なし</td></tr>');
+    upHtml += '</tbody></table>';
+    const ud = d.s6.unreturnedDeposits;
+    const totUD = ud.reduce((s,r)=>s+r.total,0);
+    let udHtml = '<table class="rp-table"><thead><tr><th>案件</th><th>駐車場</th><th>仕入先</th><th>保証金/台</th><th>台数</th><th>合計</th><th>契約終了</th></tr></thead><tbody>';
+    udHtml += (ud.length ? ud.map(r => '<tr><td>'+esc(r.caseNo)+'</td><td>'+esc(r.plName)+'</td><td>'+esc(r.supplierName||'')+'</td><td class="num">¥'+fmt(r.deposit)+'</td><td class="num">'+r.units+'</td><td class="num">¥'+fmt(r.total)+'</td><td>'+fmtD(r.contractEnd)+'</td></tr>').join('') : '<tr><td colspan="7" style="text-align:center;color:#9ca3af">なし</td></tr>');
+    udHtml += '</tbody><tfoot><tr><td colspan="5" style="text-align:right">合計</td><td class="num"><b>¥'+fmt(totUD)+'</b></td><td></td></tr></tfoot></table>';
+    const cn = d.s6.cancelNoticeRows;
+    let cnHtml = '<table class="rp-table"><thead><tr><th>案件</th><th>現場</th><th>駐車場</th><th>残日数</th><th>契約終了</th></tr></thead><tbody>';
+    cnHtml += (cn.length ? cn.map(r => '<tr><td>'+esc(r.caseNo)+'</td><td>'+esc(r.siteName)+'</td><td>'+esc(r.plName)+'</td><td class="num">'+r.daysRemaining+'日</td><td>'+fmtD(r.contractEnd)+'</td></tr>').join('') : '<tr><td colspan="5" style="text-align:center;color:#9ca3af">なし</td></tr>');
+    cnHtml += '</tbody></table>';
+    s6Html = '<section class="page"><h2>Section 6 補足情報</h2>'+
+      '<h3>未振込駐車場（契約済・支払日未入力）</h3>'+upHtml+
+      '<h3 style="margin-top:14px">未返還保証金</h3>'+udHtml+
+      '<h3 style="margin-top:14px">要解約連絡（期限30日以内）</h3>'+cnHtml+
+    '</section>';
+  }
+
+  // データ件数
+  const activeCasesCount = (cases||[]).filter(c=>!c.deleted).length;
+  const activePMCount = (parkingMasters||[]).filter(p=>!p.deleted).length;
+
+  const presetLabel = { full:'全セクション', finance:'期次決算用', sales:'営業振り返り用', external:'取引先向け' }[ctx.preset] || 'カスタム';
+
+  // 全HTML
+  const monthlyLabelsJson = JSON.stringify(d.s2 ? d.s2.monthlyLabels : []);
+  const monthlyDataJson = JSON.stringify(d.s2 ? d.s2.monthly : {});
+  const custPieLabelsJson = JSON.stringify(d.s2 ? d.s2.custReqRows.slice(0,10).map(r=>r.name) : []);
+  const custPieDataJson = JSON.stringify(d.s2 ? d.s2.custReqRows.slice(0,10).map(r=>r.total) : []);
+
+  return '<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8">'+
+    '<title>経営レポート - '+esc(ctx.companyName)+' - '+esc(p.label)+'</title>'+
+    '<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"><\/script>'+
+    '<style>'+
+    '@page { size: A4 portrait; margin: 15mm 12mm; }'+
+    '* { box-sizing: border-box; }'+
+    'body { font-family: "Noto Sans JP","Hiragino Sans","Meiryo",sans-serif; margin:0; padding:20px; color:#1f2937; font-size:11px; background:#fff; }'+
+    '.cover { text-align:center; padding:80px 20px; page-break-after:always; border:3px solid #1e3a5f; margin-bottom:20px; }'+
+    '.cover h1 { font-size:28px; color:#1e3a5f; margin:0 0 20px; }'+
+    '.cover .sub { font-size:16px; color:#6b7280; margin:8px 0; }'+
+    '.cover .company { font-size:22px; font-weight:700; color:#1e3a5f; margin-top:40px; }'+
+    '.cover .meta { font-size:12px; color:#6b7280; margin-top:40px; }'+
+    '.page { page-break-before:always; padding:10px 0; }'+
+    '.page:first-of-type { page-break-before:auto; }'+
+    'h2 { background:#1e3a5f; color:white; padding:8px 14px; font-size:15px; margin:0 0 14px; border-radius:4px; }'+
+    'h3 { font-size:12px; color:#1e3a5f; margin:14px 0 6px; padding-bottom:4px; border-bottom:2px solid #dbeafe; }'+
+    '.kpi-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }'+
+    '.kpi { border:1px solid #e5e7eb; border-radius:6px; padding:8px 10px; background:#f9fafb; }'+
+    '.kpi-label { font-size:10px; color:#6b7280; font-weight:600; margin-bottom:4px; }'+
+    '.kpi-value { font-size:17px; font-weight:700; line-height:1.1; }'+
+    '.kpi-sub { font-size:9px; color:#9ca3af; margin-top:3px; }'+
+    '.rp-table { width:100%; border-collapse:collapse; font-size:10.5px; margin-bottom:6px; }'+
+    '.rp-table th { background:#eff6ff; color:#1e3a5f; border:1px solid #d1d5db; padding:5px 6px; text-align:left; font-weight:600; }'+
+    '.rp-table td { border:1px solid #e5e7eb; padding:4px 6px; }'+
+    '.rp-table td.num { text-align:right; }'+
+    '.rp-table tfoot td { background:#f9fafb; font-weight:600; }'+
+    '.chart-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:14px; }'+
+    '.chart-box { border:1px solid #e5e7eb; border-radius:6px; padding:10px; background:white; }'+
+    '.chart-box.full { margin-top:14px; height:280px; }'+
+    '.chart-box canvas { max-height:220px; }'+
+    '.chart-box.full canvas { max-height:250px; }'+
+    '.single-stat { font-size:28px; font-weight:700; color:#1e3a5f; text-align:center; padding:20px; background:#f9fafb; border:1px solid #e5e7eb; border-radius:8px; }'+
+    '.footer { margin-top:20px; padding-top:10px; border-top:1px solid #e5e7eb; font-size:9px; color:#9ca3af; }'+
+    '@media print { body { padding:0; } .no-print { display:none !important; } }'+
+    '</style></head><body>'+
+    '<div class="no-print" style="position:fixed;top:10px;right:10px;z-index:9999">'+
+      '<button onclick="window.print()" style="padding:8px 16px;background:#1e3a5f;color:white;border:none;border-radius:6px;cursor:pointer;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.2)">🖨 印刷/PDF保存</button>'+
+    '</div>'+
+    // 表紙
+    '<div class="cover">'+
+      '<div class="sub">📄 経営レポート</div>'+
+      '<h1>'+esc(presetLabel)+'</h1>'+
+      '<div class="sub">対象期間: '+esc(p.label)+'</div>'+
+      '<div class="company">'+esc(ctx.companyName)+'</div>'+
+      '<div class="meta">出力日: '+ctx.today+'</div>'+
+      '<div class="meta">データ件数: 案件 '+activeCasesCount+'件 / 駐車場DB '+activePMCount+'件</div>'+
+    '</div>'+
+    s1Html + s2Html + s3Html + s4Html + s5Html + s6Html +
+    '<div class="footer">このレポートは案件管理システムから自動生成されました。 ／ '+ctx.today+' '+esc(ctx.companyName)+'</div>'+
+    '<script>'+
+    'var monthlyLabels = '+monthlyLabelsJson+';'+
+    'var monthly = '+monthlyDataJson+';'+
+    'var custPieLabels = '+custPieLabelsJson+';'+
+    'var custPieData = '+custPieDataJson+';'+
+    'function dispM(l){var p=l.split("-"); return p[0]+"/"+parseInt(p[1]);}'+
+    'window.addEventListener("load", function(){ setTimeout(function(){'+
+      'if(document.getElementById("rpChartCustPie") && custPieLabels.length){'+
+        'new Chart(document.getElementById("rpChartCustPie"), {type:"pie", data:{labels:custPieLabels, datasets:[{data:custPieData, backgroundColor:["#3b82f6","#10b981","#f59e0b","#ef4444","#8b5cf6","#ec4899","#06b6d4","#84cc16","#f97316","#6366f1"]}]}, options:{responsive:false, animation:false, plugins:{legend:{position:"right", labels:{font:{size:9}}}}}});'+
+      '}'+
+      'if(document.getElementById("rpChartMonthly") && monthlyLabels.length){'+
+        'var ml=monthlyLabels.map(dispM);'+
+        'new Chart(document.getElementById("rpChartMonthly"), {type:"bar", data:{labels:ml, datasets:['+
+        '{label:"通常",data:monthlyLabels.map(function(l){return monthly[l].normal;}),backgroundColor:"#3b82f6",stack:"s1"},'+
+        '{label:"追加",data:monthlyLabels.map(function(l){return monthly[l].add;}),backgroundColor:"#f59e0b",stack:"s1"},'+
+        '{label:"延長",data:monthlyLabels.map(function(l){return monthly[l].ext;}),backgroundColor:"#10b981",stack:"s1"}'+
+        ']}, options:{responsive:false, animation:false, plugins:{legend:{position:"top"}}, scales:{x:{stacked:true},y:{stacked:true,ticks:{stepSize:1}}}}});'+
+      '}'+
+      'if(document.getElementById("rpChartMonthlyUnits") && monthlyLabels.length){'+
+        'var ml2=monthlyLabels.map(dispM);'+
+        'new Chart(document.getElementById("rpChartMonthlyUnits"), {type:"bar", data:{labels:ml2, datasets:['+
+        '{label:"依頼台数",data:monthlyLabels.map(function(l){return monthly[l].reqUnits;}),backgroundColor:"#06b6d4"},'+
+        '{label:"契約台数",data:monthlyLabels.map(function(l){return monthly[l].contractUnits;}),backgroundColor:"#0ea5e9"}'+
+        ']}, options:{responsive:false, animation:false, plugins:{legend:{position:"top"}}}});'+
+      '}'+
+      // 印刷ダイアログ自動オープン
+      'setTimeout(function(){ window.print(); }, 500);'+
+    '}, 300); });'+
+    '<\/script>'+
+    '</body></html>';
 }
 
 // ═══════════════════════════════════════════════
