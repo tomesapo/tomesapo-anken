@@ -10735,10 +10735,11 @@ function renderSalesCustomer() {
   const reqMap = {};
   allInPeriod.forEach(c => {
     const key = c.customerName || '（未設定）';
-    if (!reqMap[key]) reqMap[key] = { reqTotal:0, ordered:0, lost:0 };
+    if (!reqMap[key]) reqMap[key] = { reqTotal:0, ordered:0, lost:0, settled:0 };
     reqMap[key].reqTotal++;
     if (RS_CONTRACT_PLUS.includes(c.status)) reqMap[key].ordered++;
     if (c.status === RS_LOST_STATUS) reqMap[key].lost++;
+    if (_rsIsSettled(c)) reqMap[key].settled++;
   });
   // 顧客ごとに集計（現場数も追跡）
   const map = {};
@@ -10795,23 +10796,25 @@ function renderSalesCustomer() {
   const totReq = Object.values(reqMap).reduce((s,v)=>s+v.reqTotal,0);
   const totOrdered = Object.values(reqMap).reduce((s,v)=>s+v.ordered,0);
   const totLost = Object.values(reqMap).reduce((s,v)=>s+v.lost,0);
+  const totSettled = Object.values(reqMap).reduce((s,v)=>s+v.settled,0);
   const totContractUnits = rows.reduce((s,r)=>s+(r.contractUnits||0),0);
   const totBaseCount = rows.reduce((s,r)=>s+(r.baseCount||0),0);
   const pctReq = (n,d) => d>0 ? Math.round(n/d*100)+'%' : '-';
   const avgN = (n,d) => d>0 ? (n/d).toFixed(1) : '-';
-  html += '<table class="sv-table"><thead><tr><th>顧客名</th><th>依頼数</th><th>受注率</th><th>失注</th><th>契約数</th><th>追加/延長</th><th>契約台数</th><th>平均契約</th><th>現場数</th><th>確定売上（税別）</th><th>現場単価</th><th>確定仕入（税別）</th><th>確定粗利</th><th>粗利率</th></tr></thead><tbody>';
+  html += '<table class="sv-table"><thead><tr><th>顧客名</th><th>依頼数</th><th title="受注÷全依頼">受注率<br><span style="font-weight:400;color:#9ca3af;font-size:10px">(全依頼)</span></th><th title="受注÷判定済（契約以降＋失注＋本日≧依頼開始日）">受注率<br><span style="font-weight:400;color:#9ca3af;font-size:10px">(判定済)</span></th><th>失注</th><th>契約数</th><th>追加/延長</th><th>契約台数</th><th>平均契約</th><th>現場数</th><th>確定売上（税別）</th><th>現場単価</th><th>確定仕入（税別）</th><th>確定粗利</th><th>粗利率</th></tr></thead><tbody>';
   rows.forEach(r => {
     const profit = r.total - r.purchase;
     const sites = Object.keys(r.sites).length;
     const avgPerSite = sites ? r.total / sites : 0;
     const addBadge = r.addCount ? `<span class="sv-badge-add">追加×${r.addCount}</span>` : '';
     const extBadge = r.extCount ? `<span class="sv-badge-ext">延長×${r.extCount}</span>` : '';
-    const rq = reqMap[r.name] || { reqTotal:0, ordered:0, lost:0 };
+    const rq = reqMap[r.name] || { reqTotal:0, ordered:0, lost:0, settled:0 };
     const orderRateCls = (rq.ordered/Math.max(1,rq.reqTotal) >= 0.5) ? 'color:#15803d;font-weight:600' : 'color:#6b7280';
-    html += `<tr><td>${esc(r.name)}</td><td style="text-align:right">${rq.reqTotal||'-'}</td><td style="text-align:right;${orderRateCls}">${pctReq(rq.ordered,rq.reqTotal)}</td><td style="text-align:right;color:${rq.lost>0?'#dc2626':'#6b7280'}">${rq.lost||'-'}</td><td style="text-align:right">${r.caseCount}件</td><td style="text-align:left">${addBadge}${extBadge}</td><td style="text-align:right;color:#0e7490;font-weight:600">${r.contractUnits||'-'}</td><td style="text-align:right;color:#6d28d9">${avgN(r.contractUnits,r.baseCount)}</td><td style="text-align:right">${sites}</td><td>${f(r.total)}</td><td style="font-weight:600">${f(avgPerSite)}</td><td>${f(r.purchase)}</td><td${profitCls(profit)}>${f(profit)}</td><td>${pct(r.total,r.purchase)}</td></tr>`;
+    const settledRateCls = (rq.settled>0 && rq.ordered/rq.settled >= 0.5) ? 'color:#15803d;font-weight:600' : 'color:#6b7280';
+    html += `<tr><td>${esc(r.name)}</td><td style="text-align:right">${rq.reqTotal||'-'}</td><td style="text-align:right;${orderRateCls}">${pctReq(rq.ordered,rq.reqTotal)}</td><td style="text-align:right;${settledRateCls}" title="判定済: ${rq.settled}件">${pctReq(rq.ordered,rq.settled)}</td><td style="text-align:right;color:${rq.lost>0?'#dc2626':'#6b7280'}">${rq.lost||'-'}</td><td style="text-align:right">${r.caseCount}件</td><td style="text-align:left">${addBadge}${extBadge}</td><td style="text-align:right;color:#0e7490;font-weight:600">${r.contractUnits||'-'}</td><td style="text-align:right;color:#6d28d9">${avgN(r.contractUnits,r.baseCount)}</td><td style="text-align:right">${sites}</td><td>${f(r.total)}</td><td style="font-weight:600">${f(avgPerSite)}</td><td>${f(r.purchase)}</td><td${profitCls(profit)}>${f(profit)}</td><td>${pct(r.total,r.purchase)}</td></tr>`;
   });
   const totProfit = totSales - totPurchase;
-  html += `<tr class="sv-total"><td>合計</td><td style="text-align:right">${totReq||'-'}</td><td style="text-align:right">${pctReq(totOrdered,totReq)}</td><td style="text-align:right">${totLost||'-'}</td><td style="text-align:right">${totCases}件</td><td></td><td style="text-align:right">${totContractUnits}</td><td style="text-align:right">${avgN(totContractUnits,totBaseCount)}</td><td style="text-align:right">${overall.siteCount}</td><td>${f(totSales)}</td><td style="font-weight:700">${f(overall.avgPerSite)}</td><td>${f(totPurchase)}</td><td${profitCls(totProfit)}>${f(totProfit)}</td><td>${pct(totSales,totPurchase)}</td></tr>`;
+  html += `<tr class="sv-total"><td>合計</td><td style="text-align:right">${totReq||'-'}</td><td style="text-align:right">${pctReq(totOrdered,totReq)}</td><td style="text-align:right">${pctReq(totOrdered,totSettled)}</td><td style="text-align:right">${totLost||'-'}</td><td style="text-align:right">${totCases}件</td><td></td><td style="text-align:right">${totContractUnits}</td><td style="text-align:right">${avgN(totContractUnits,totBaseCount)}</td><td style="text-align:right">${overall.siteCount}</td><td>${f(totSales)}</td><td style="font-weight:700">${f(overall.avgPerSite)}</td><td>${f(totPurchase)}</td><td${profitCls(totProfit)}>${f(totProfit)}</td><td>${pct(totSales,totPurchase)}</td></tr>`;
   html += '</tbody></table>';
   return html;
 }
@@ -10882,6 +10885,15 @@ let _rsPeriod = -1; // -1=全期間、1以上=その期
 let _rsChartInstances = { pie: null, monthly: null };
 const RS_LOST_STATUS = '失注';
 const RS_CONTRACT_PLUS = ['契約中','未請求','請求済','入金済'];
+// v111: 判定確定済み = 契約中以降 or 失注 or 本日≧依頼開始日
+function _rsIsSettled(c) {
+  if (!c) return false;
+  if (RS_CONTRACT_PLUS.includes(c.status)) return true;
+  if (c.status === RS_LOST_STATUS) return true;
+  const today = (typeof _todayLocalISO==='function') ? _todayLocalISO() : new Date().toISOString().slice(0,10);
+  if (c.requestStart && c.requestStart <= today) return true;
+  return false;
+}
 
 function openRequestStatsView() {
   _rsPeriod = (function(){
@@ -10978,7 +10990,7 @@ function _rsRenderCustomerTab() {
     const key = c.customerName || '（未設定）';
     if (!map[key]) map[key] = {
       name:key, total:0, normal:0, add:0, ext:0,
-      byStatus:{}, orderedCount:0, lostCount:0, siteSet:new Set(), lastReception:'',
+      byStatus:{}, orderedCount:0, lostCount:0, settledCount:0, siteSet:new Set(), lastReception:'',
       reqUnits:0, reqUnitsCount:0, contractUnits:0, baseCount:0
     };
     const g = map[key];
@@ -10992,6 +11004,7 @@ function _rsRenderCustomerTab() {
     g.byStatus[c.status] = (g.byStatus[c.status]||0) + 1;
     if (RS_CONTRACT_PLUS.includes(c.status)) g.orderedCount++;
     if (c.status === RS_LOST_STATUS) g.lostCount++;
+    if (_rsIsSettled(c)) g.settledCount++;
     // 現場数（案件番号ベース・追加/延長を元番に集約）
     const base = c.parentCaseNo || c.caseNo || '';
     if (base) g.siteSet.add(base);
@@ -11016,6 +11029,7 @@ function _rsRenderCustomerTab() {
   const totExt = rows.reduce((s,r)=>s+r.ext,0);
   const totOrdered = rows.reduce((s,r)=>s+r.orderedCount,0);
   const totLost = rows.reduce((s,r)=>s+r.lostCount,0);
+  const totSettled = rows.reduce((s,r)=>s+r.settledCount,0);
   const totSites = new Set();
   src.forEach(c => { const b = c.parentCaseNo || c.caseNo || ''; if (b) totSites.add(b); });
   // 台数集計
@@ -11032,7 +11046,8 @@ function _rsRenderCustomerTab() {
   html += '<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:10px"><div style="font-size:11px;color:#1e40af;font-weight:600">依頼件数</div><div style="font-size:20px;font-weight:700;color:#1e3a5f">'+totCases+'</div><div style="font-size:11px;color:#6b7280">通常'+totNormal+'/追加'+totAdd+'/延長'+totExt+'</div></div>';
   html += '<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:10px"><div style="font-size:11px;color:#166534;font-weight:600">現場数</div><div style="font-size:20px;font-weight:700;color:#15803d">'+totSites.size+'</div><div style="font-size:11px;color:#6b7280">案件番号ベース</div></div>';
   html += '<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:10px"><div style="font-size:11px;color:#166534;font-weight:600">受注数</div><div style="font-size:20px;font-weight:700;color:#15803d">'+totOrdered+'</div><div style="font-size:11px;color:#6b7280">契約中以降</div></div>';
-  html += '<div style="background:#fefce8;border:1px solid #fef08a;border-radius:8px;padding:10px"><div style="font-size:11px;color:#854d0e;font-weight:600">受注率</div><div style="font-size:20px;font-weight:700;color:#ca8a04">'+fmtPct(totOrdered,totCases)+'</div><div style="font-size:11px;color:#6b7280">受注÷全依頼</div></div>';
+  html += '<div style="background:#fefce8;border:1px solid #fef08a;border-radius:8px;padding:10px" title="分母：期間内の全依頼"><div style="font-size:11px;color:#854d0e;font-weight:600">受注率（全依頼）</div><div style="font-size:20px;font-weight:700;color:#ca8a04">'+fmtPct(totOrdered,totCases)+'</div><div style="font-size:11px;color:#6b7280">受注÷全依頼</div></div>';
+  html += '<div style="background:#fef3c7;border:1px solid #fde68a;border-radius:8px;padding:10px" title="分母：契約中以降＋失注＋本日≧依頼開始日の案件"><div style="font-size:11px;color:#78350f;font-weight:600">受注率（判定済）</div><div style="font-size:20px;font-weight:700;color:#b45309">'+fmtPct(totOrdered,totSettled)+'</div><div style="font-size:11px;color:#6b7280">受注÷判定済('+totSettled+')</div></div>';
   html += '<div style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:10px"><div style="font-size:11px;color:#991b1b;font-weight:600">失注数</div><div style="font-size:20px;font-weight:700;color:#dc2626">'+totLost+'</div><div style="font-size:11px;color:#6b7280">'+fmtPct(totLost,totCases)+'</div></div>';
   html += '<div style="background:#f3e8ff;border:1px solid #d8b4fe;border-radius:8px;padding:10px"><div style="font-size:11px;color:#7e22ce;font-weight:600">顧客数</div><div style="font-size:20px;font-weight:700;color:#9333ea">'+rows.length+'</div><div style="font-size:11px;color:#6b7280">依頼のあった顧客</div></div>';
   // v111: 台数系KPI（5枚）
@@ -11056,7 +11071,8 @@ function _rsRenderCustomerTab() {
   html += '<th style="text-align:right">充足率</th>';
   html += '<th style="text-align:right">現場数</th>';
   html += '<th style="text-align:right">受注数</th>';
-  html += '<th style="text-align:right">受注率</th>';
+  html += '<th style="text-align:right" title="受注÷全依頼">受注率<br><span style="font-weight:400;color:#9ca3af;font-size:10px">(全依頼)</span></th>';
+  html += '<th style="text-align:right" title="受注÷判定済（契約以降＋失注＋本日≧依頼開始日）">受注率<br><span style="font-weight:400;color:#9ca3af;font-size:10px">(判定済)</span></th>';
   html += '<th style="text-align:right">失注</th>';
   html += '<th style="text-align:left">直近依頼</th>';
   html += '</tr></thead><tbody>';
@@ -11079,11 +11095,12 @@ function _rsRenderCustomerTab() {
     html += '<td style="text-align:right">'+r.siteSet.size+'</td>';
     html += '<td style="text-align:right;color:#15803d;font-weight:600">'+r.orderedCount+'</td>';
     html += '<td style="text-align:right;color:'+(r.orderedCount/r.total>=0.5?'#15803d':'#6b7280')+';font-weight:600">'+fmtPct(r.orderedCount,r.total)+'</td>';
+    html += '<td style="text-align:right;color:'+(r.settledCount>0 && r.orderedCount/r.settledCount>=0.5?'#15803d':'#6b7280')+';font-weight:600" title="判定済: '+r.settledCount+'件">'+fmtPct(r.orderedCount,r.settledCount)+'</td>';
     html += '<td style="text-align:right;color:'+(r.lostCount>0?'#dc2626':'#6b7280')+'">'+r.lostCount+'</td>';
     html += '<td style="text-align:left;color:#6b7280">'+fmtD(r.lastReception)+'</td>';
     html += '</tr>';
   });
-  html += '<tr class="sv-total"><td style="text-align:left">合計</td><td style="text-align:right">'+totCases+'</td><td style="text-align:left;font-size:11px">通常'+totNormal+'/追加'+totAdd+'/延長'+totExt+'</td><td style="text-align:right">'+totReqUnits+'</td><td style="text-align:right">'+fmtAvg(totReqUnits,totReqUnitsCount)+'</td><td style="text-align:right">'+totContractUnits+'</td><td style="text-align:right">'+fmtAvg(totContractUnits,totBaseCount)+'</td><td style="text-align:right">'+fmtPct(totContractUnits,totReqUnits)+'</td><td style="text-align:right">'+totSites.size+'</td><td style="text-align:right">'+totOrdered+'</td><td style="text-align:right">'+fmtPct(totOrdered,totCases)+'</td><td style="text-align:right">'+totLost+'</td><td></td></tr>';
+  html += '<tr class="sv-total"><td style="text-align:left">合計</td><td style="text-align:right">'+totCases+'</td><td style="text-align:left;font-size:11px">通常'+totNormal+'/追加'+totAdd+'/延長'+totExt+'</td><td style="text-align:right">'+totReqUnits+'</td><td style="text-align:right">'+fmtAvg(totReqUnits,totReqUnitsCount)+'</td><td style="text-align:right">'+totContractUnits+'</td><td style="text-align:right">'+fmtAvg(totContractUnits,totBaseCount)+'</td><td style="text-align:right">'+fmtPct(totContractUnits,totReqUnits)+'</td><td style="text-align:right">'+totSites.size+'</td><td style="text-align:right">'+totOrdered+'</td><td style="text-align:right">'+fmtPct(totOrdered,totCases)+'</td><td style="text-align:right">'+fmtPct(totOrdered,totSettled)+'</td><td style="text-align:right">'+totLost+'</td><td></td></tr>';
   html += '</tbody></table></div>';
   html += '</div>'; // grid
   html += '</div>'; // padding
