@@ -12686,9 +12686,9 @@ function initPMMap() {
     const el = document.getElementById('pmMap');
     if (!el || pmMap) return;
     pmMap = L.map('pmMap').setView([35.1706, 136.8816], 12); // 愛知県一宮市付近
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions">CARTO</a>',
-      subdomains: 'abcd',
+    // v111: CARTO Voyager は API キー必須となったため OpenStreetMap 公式タイル（無料・キー不要）に変更
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       maxZoom: 19
     }).addTo(pmMap);
     refreshPMMarkers();
