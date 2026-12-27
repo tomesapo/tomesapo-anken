@@ -12686,10 +12686,10 @@ function initPMMap() {
     const el = document.getElementById('pmMap');
     if (!el || pmMap) return;
     pmMap = L.map('pmMap').setView([35.1706, 136.8816], 12); // 愛知県一宮市付近
-    // v111: CARTO Voyager は API キー必須となったため OpenStreetMap 公式タイル（無料・キー不要）に変更
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-      maxZoom: 19
+    // v111: 国土地理院 標準地図（無料・キー不要・商用利用可）
+    L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', {
+      attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">地理院タイル</a>',
+      maxZoom: 18
     }).addTo(pmMap);
     refreshPMMarkers();
     pmMap.invalidateSize();
