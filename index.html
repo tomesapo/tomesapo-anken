@@ -3345,7 +3345,7 @@ function calcFixedProfit() {
   const pe=document.getElementById('f_fixedProfit');
   pe.value=(s||p)?fmt(s-p):''; pe.style.color=(s-p)<0?'#dc2626':(s-p)>0?'#16a34a':'';
   const te=document.getElementById('f_taxIncludedSales');
-  te.value=s?fmt(Math.round(s*1.1)):'';
+  te.value=s?fmt(Math.floor(s*1.1)):''; // v111: 請求書Excelと統一（切り捨て）
 }
 
 // ── フォーマット ──
@@ -3624,7 +3624,7 @@ async function saveCase() {
     contractEnd:(autoCalcContractDates(getParkingLotsFromForm())).contractEnd,
     fixedSales:fixS, fixedPurchase:fixP,
     fixedProfit:(fixS!=null||fixP!=null)?(fixS||0)-(fixP||0):null,
-    taxIncludedSales:fixS!=null?Math.round(fixS*1.1):null,
+    taxIncludedSales:fixS!=null?Math.floor(fixS*1.1):null, // v111: 請求書Excelと統一（切り捨て）
     fixedUnits:parseInt(document.getElementById('f_fixedUnits').value)||null,
     invoiceDate:document.getElementById('f_invoiceDate').value,
     paymentDue:document.getElementById('f_paymentDue').value,
@@ -4038,7 +4038,7 @@ function renderTable(){
           if(pl && pl.contractStart && pl.contractEnd && (parseInt(pl.units)||0)>0) _rU += parseInt(pl.units)||0;
         });
         const _rProfit = _rS - _rP;
-        const _rTI = Math.round(_rS * 1.1);
+        const _rTI = Math.floor(_rS * 1.1); // v111: 請求書Excelと統一（切り捨て）
         const _rC = _rProfit >= 0 ? 'profit-pos' : 'profit-neg';
         return '<td class="num-cell">'+(_rU>0?_rU:'')+'</td>'+
           '<td class="num-cell">'+(_rS?'&#165;'+fmt(_rS):'')+'</td>'+
@@ -4621,7 +4621,7 @@ function renderStats(){
       totalFP += r.profit || 0;
     });
   });
-  const totalTI = Math.round(totalFS * 1.1);
+  const totalTI = Math.floor(totalFS * 1.1); // v111: 請求書Excelと統一（切り捨て）
   // 未収金は請求日ベースで判定（請求がその期に発生したかどうか）
   const unpaid=_invoiceCases.filter(c=>c.status==='未請求'||c.status==='請求済').length;
   // v111: 仕入未振込駐車場の件数（受注以降のステータスで pl.units あり かつ supplierPaymentDate 未入力）
@@ -4836,7 +4836,7 @@ async function exportCSV(){
       _fS+=r.sales||0; _fP+=r.purchase||0;
     });
     const _fProfit = _fS - _fP;
-    const _fTI = Math.round(_fS * 1.1);
+    const _fTI = Math.floor(_fS * 1.1); // v111: 請求書Excelと統一（切り捨て）
     // 契約済み駐車場の台数合計（fixedUnits の代替）
     let _fUnits=0;
     (c.parkingLots||[]).forEach(pl=>{
@@ -4932,7 +4932,7 @@ async function exportCSVByLot(){
       if(pl && pl.contractStart && pl.contractEnd && (parseInt(pl.units)||0)>0) _fUnits += parseInt(pl.units)||0;
     });
     const _fProfit = _fS - _fP;
-    const _fTI = Math.round(_fS * 1.1);
+    const _fTI = Math.floor(_fS * 1.1); // v111: 請求書Excelと統一（切り捨て）
     const caseCols = [c.caseNo, c.status, c.customerName??'', c.baseName??'', c.staffName??'', c.siteName??'', c.siteAddress??'',
       fmtDateJP(c.receptionDate), fmtDateJP(c.requestStart), fmtDateJP(c.requestEnd), c.requestUnits??'', c.requestNote??'',
       fmtDateJP(c.proposalDate), c.estSales??'', c.estPurchase??'', c.estProfit??'',
@@ -11791,7 +11791,7 @@ function _rpBuildHtml(ctx) {
         kpi('契約台数合計', d.s1.totContractUnits, '契約済PL合算','#0e7490')+
         kpi('充足率', pct(d.s1.totContractUnits,d.s1.totReqUnits), '契約÷依頼','#b45309')+
         kpi('確定売上(税別)', '¥'+fmt(d.s1.totSales),'','#1e3a5f')+
-        kpi('確定売上(税込)', '¥'+fmt(Math.round(d.s1.totSales*1.1)),'','#1e3a5f')+
+        kpi('確定売上(税込)', '¥'+fmt(Math.floor(d.s1.totSales*1.1)),'','#1e3a5f')+
         kpi('確定粗利', '¥'+fmt(d.s1.totProfit), '粗利率 '+pct(d.s1.totProfit,d.s1.totSales), d.s1.totProfit>=0?'#15803d':'#dc2626')+
         kpi('現場単価', '¥'+fmt(d.s1.avgPerSite),'/現場','#1e3a5f')+
       '</div></section>';
