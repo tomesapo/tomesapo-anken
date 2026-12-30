@@ -4682,7 +4682,15 @@ function renderStats(){
     '<div class="stats-section-label" title="契約開始日で判定">💰 売上集計</div>'+
     '<div class="stat-card"><div class="stat-label">確定売上合計 <span style="font-size:10px;font-weight:400">税別</span></div><div class="stat-value" style="font-size:17px">&#165;'+fmt(totalFS)+'</div><div class="stat-sub">未請求・請求済・入金済</div></div>'+
     '<div class="stat-card"><div class="stat-label">確定売上合計 <span style="font-size:10px;font-weight:400">税込</span></div><div class="stat-value" style="font-size:17px">&#165;'+fmt(totalTI)+'</div><div class="stat-sub">未請求・請求済・入金済</div></div>'+
-    (function(){var _mg = (totalFS>0) ? (totalFP/totalFS*100) : 0; var _mgc = totalFP>=0?'var(--success)':'var(--danger)'; return '<div class="stat-card"><div class="stat-label">確定粗利合計 <span style="font-size:10px;font-weight:400">税別</span></div><div class="stat-value" style="font-size:17px;color:'+_mgc+'">&#165;'+fmt(totalFP)+'</div><div class="stat-sub">粗利率 <b style="color:'+_mgc+';font-size:12px">'+_mg.toFixed(1)+'%</b>／未請求・請求済・入金済</div></div>';})()+
+    (function(){
+      var _mg = (totalFS>0) ? (totalFP/totalFS*100) : 0;
+      var _mgc = totalFP>=0?'var(--success)':'var(--danger)';
+      var _fpTI = Math.floor(totalFP*1.1); // 確定粗利 税込（切り捨てで統一）
+      var _mgTI_denom = Math.floor(totalFS*1.1);
+      var _mgTI = (_mgTI_denom>0) ? (_fpTI/_mgTI_denom*100) : 0;
+      return '<div class="stat-card"><div class="stat-label">確定粗利合計 <span style="font-size:10px;font-weight:400">税別</span></div><div class="stat-value" style="font-size:17px;color:'+_mgc+'">&#165;'+fmt(totalFP)+'</div><div class="stat-sub">粗利率 <b style="color:'+_mgc+';font-size:12px">'+_mg.toFixed(1)+'%</b></div></div>'+
+        '<div class="stat-card"><div class="stat-label">確定粗利合計 <span style="font-size:10px;font-weight:400">税込</span></div><div class="stat-value" style="font-size:17px;color:'+_mgc+'">&#165;'+fmt(_fpTI)+'</div><div class="stat-sub">粗利率 <b style="color:'+_mgc+';font-size:12px">'+_mgTI.toFixed(1)+'%</b></div></div>';
+    })()+
     (function(){var sst=_calcSiteUnitPrice(ordered);return '<div class="stat-card"><div class="stat-label">現場単価 <span style="font-size:10px;font-weight:400">税別</span></div><div class="stat-value" style="font-size:17px">&#165;'+fmt(Math.round(sst.avgPerSite))+'</div><div class="stat-sub">'+sst.siteCount+'現場の平均</div></div>';})()+
     '<div class="stat-card clickable'+(_isAct(['未請求','請求済'])?' active':'')+'" onclick="filterByStatuses([&quot;未請求&quot;,&quot;請求済&quot;],this)"><div class="stat-label">未収金案件</div><div class="stat-value" style="color:var(--warning)">'+unpaid+'</div><div class="stat-sub">未請求・請求済</div></div>'+
     /* v111: セクション見出し③ 状態アラート（期の影響なし） */
