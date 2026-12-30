@@ -8311,8 +8311,15 @@ function renderCashflowView() {
   var rows = buildCashflowForecast();
   var body = document.getElementById('cashflowBody');
   if (!body) return;
-  if (!rows.length) {
+  // v111: 月別入金実績＋見込み（会計期ベース）
+  var payHtml = _buildPaymentActualForecastSection();
+  if (!rows.length && !payHtml) {
     body.innerHTML = '<div style="padding:32px;text-align:center;color:#9ca3af">対象ステータス（提案済・未申込・契約中）の案件で、依頼開始日が入力されたものがありません</div>';
+    return;
+  }
+  if (!rows.length) {
+    body.innerHTML = payHtml || '';
+    _renderCashflowPaymentChart();
     return;
   }
   // 全体サマリ
@@ -8363,8 +8370,115 @@ function renderCashflowView() {
     html += '</td></tr>';
   });
   html += '</tbody></table>';
-  body.innerHTML = html;
+  body.innerHTML = (payHtml || '') + html;
+  _renderCashflowPaymentChart();
 }
+
+// v111: 資金繰りビュー用 月別入金実績＋見込みセクション
+function _buildPaymentActualForecastSection() {
+  var current = Math.max(1, calcPeriod(new Date().getFullYear(), new Date().getMonth()));
+  var sy = periodStartYear(current);
+  var fyFrom = sy + '-06-01';
+  var fyTo = (sy+1) + '-05-31';
+  var fmt = function(n){ return (n||0).toLocaleString('ja-JP'); };
+  var todayStr = _todayLocalISO();
+  var nowMonth = todayStr.slice(0,7);
+  var months = [];
+  for (var i=0; i<12; i++) {
+    var m = 6 + i;
+    var y = sy + Math.floor((m-1)/12);
+    var mm = ((m-1)%12)+1;
+    months.push(y + '-' + String(mm).padStart(2,'0'));
+  }
+  var monthlyPay = {};
+  months.forEach(function(ym){ monthlyPay[ym] = { actual:0, forecast:0, actualCount:0, forecastCount:0 }; });
+  var unknownF = 0, unknownC = 0;
+  (cases||[]).forEach(function(c){
+    if (c.deleted) return;
+    if (c.status === '入金済') {
+      var pd = c.paymentDate || '';
+      if (!pd || pd < fyFrom || pd > fyTo) return;
+      var amt = parseFloat(c.paymentAmount) || 0;
+      if (!amt) {
+        var fs = 0;
+        (c.parkingLots||[]).forEach(function(pl){ var r = _plFixedTotalsAllPeriod(pl, c); fs += r.sales||0; });
+        amt = Math.floor(fs * 1.1);
+      }
+      var ym = pd.slice(0,7);
+      if (monthlyPay[ym]) { monthlyPay[ym].actual += amt; monthlyPay[ym].actualCount++; }
+    } else if (c.status === '未請求' || c.status === '請求済') {
+      var fs2 = 0;
+      (c.parkingLots||[]).forEach(function(pl){ var r = _plFixedTotalsAllPeriod(pl, c); fs2 += r.sales||0; });
+      var amt2 = Math.floor(fs2 * 1.1);
+      if (amt2 <= 0) return;
+      var pdue = c.paymentDue || '';
+      if (!pdue) { unknownF += amt2; unknownC++; return; }
+      if (pdue < fyFrom || pdue > fyTo) return;
+      var ym2 = pdue.slice(0,7);
+      if (monthlyPay[ym2]) { monthlyPay[ym2].forecast += amt2; monthlyPay[ym2].forecastCount++; }
+    }
+  });
+  var totA = 0, totF = 0, totAC = 0, totFC = 0;
+  months.forEach(function(ym){ totA += monthlyPay[ym].actual; totF += monthlyPay[ym].forecast; totAC += monthlyPay[ym].actualCount; totFC += monthlyPay[ym].forecastCount; });
+  window._cfPaymentChartData = { months: months, monthly: monthlyPay, nowMonth: nowMonth };
+
+  var fYM = function(ym){ var p=ym.split('-'); return p[0]+'年'+parseInt(p[1])+'月'; };
+  var h = '';
+  h += '<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:12px;margin-bottom:14px">';
+  h += '<div style="font-size:13px;font-weight:700;color:#166534;margin-bottom:8px">💰 月別入金状況（第'+current+'期）<span style="font-size:11px;color:#6b7280;font-weight:normal;margin-left:8px">実績＝入金済 ／ 見込み＝未請求・請求済</span></div>';
+  h += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px">';
+  h += '<div style="background:white;border:1px solid #e5e7eb;border-radius:6px;padding:8px"><div style="font-size:11px;color:#166534;font-weight:600">入金実績（累計）</div><div style="font-size:18px;font-weight:700;color:#15803d">¥'+fmt(totA)+'</div><div style="font-size:10px;color:#6b7280">'+totAC+'件</div></div>';
+  h += '<div style="background:white;border:1px solid #e5e7eb;border-radius:6px;padding:8px"><div style="font-size:11px;color:#854d0e;font-weight:600">入金見込み（残）</div><div style="font-size:18px;font-weight:700;color:#b45309">¥'+fmt(totF)+'</div><div style="font-size:10px;color:#6b7280">'+totFC+'件</div></div>';
+  h += '<div style="background:white;border:1px solid #e5e7eb;border-radius:6px;padding:8px"><div style="font-size:11px;color:#1e40af;font-weight:600">当期総入金（予定）</div><div style="font-size:18px;font-weight:700;color:#1e3a5f">¥'+fmt(totA+totF)+'</div><div style="font-size:10px;color:#6b7280">実績＋見込み</div></div>';
+  h += '</div>';
+  h += '<div style="background:white;border:1px solid #e5e7eb;border-radius:6px;padding:10px;height:280px"><canvas id="cfPaymentChart"></canvas></div>';
+  h += '<table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:10px"><thead><tr style="background:#dcfce7;color:#166534">';
+  h += '<th style="padding:6px;text-align:left">月</th><th style="padding:6px;text-align:center">区分</th><th style="padding:6px;text-align:right">入金実績</th><th style="padding:6px;text-align:right">件数</th><th style="padding:6px;text-align:right">入金見込み</th><th style="padding:6px;text-align:right">件数</th><th style="padding:6px;text-align:right">合計</th>';
+  h += '</tr></thead><tbody>';
+  months.forEach(function(ym){
+    var m = monthlyPay[ym];
+    var isPast = ym < nowMonth, isCurrent = ym === nowMonth;
+    var label = isPast ? '<span style="color:#15803d;font-weight:600">実績</span>' : (isCurrent ? '<span style="color:#ca8a04;font-weight:600">当月</span>' : '<span style="color:#6b7280">見込</span>');
+    var tot = m.actual + m.forecast;
+    h += '<tr style="border-bottom:1px solid #e5e7eb"><td style="padding:5px 8px">'+fYM(ym)+'</td><td style="padding:5px 8px;text-align:center">'+label+'</td><td style="padding:5px 8px;text-align:right;color:#15803d">'+(m.actual?'¥'+fmt(m.actual):'—')+'</td><td style="padding:5px 8px;text-align:right;color:#6b7280">'+(m.actualCount||'-')+'</td><td style="padding:5px 8px;text-align:right;color:#b45309">'+(m.forecast?'¥'+fmt(m.forecast):'—')+'</td><td style="padding:5px 8px;text-align:right;color:#6b7280">'+(m.forecastCount||'-')+'</td><td style="padding:5px 8px;text-align:right;font-weight:700">'+(tot?'¥'+fmt(tot):'—')+'</td></tr>';
+  });
+  h += '<tr style="background:#f3f4f6;font-weight:700"><td colspan="2" style="padding:6px">合計</td><td style="padding:6px;text-align:right;color:#15803d">¥'+fmt(totA)+'</td><td style="padding:6px;text-align:right">'+totAC+'</td><td style="padding:6px;text-align:right;color:#b45309">¥'+fmt(totF)+'</td><td style="padding:6px;text-align:right">'+totFC+'</td><td style="padding:6px;text-align:right">¥'+fmt(totA+totF)+'</td></tr>';
+  h += '</tbody></table>';
+  if (unknownC > 0) {
+    h += '<div style="margin-top:8px;padding:8px 10px;background:#fef3c7;border:1px solid #fde68a;border-radius:6px;font-size:11px;color:#78350f">⚠ 入金期日未入力の案件: <b>'+unknownC+'件</b>（見込み合計: ¥'+fmt(unknownF)+'）は月別集計対象外</div>';
+  }
+  h += '</div>';
+  return h;
+}
+
+function _renderCashflowPaymentChart() {
+  var canvas = document.getElementById('cfPaymentChart');
+  if (!canvas || !window.Chart || !window._cfPaymentChartData) return;
+  var d = window._cfPaymentChartData;
+  var labels = d.months.map(function(ym){ var p=ym.split('-'); return p[0]+'/'+parseInt(p[1]); });
+  var actData = d.months.map(function(ym){ return d.monthly[ym].actual; });
+  var fcData = d.months.map(function(ym){ return d.monthly[ym].forecast; });
+  if (window._cfPaymentChartInst) { try { window._cfPaymentChartInst.destroy(); } catch(_){} }
+  window._cfPaymentChartInst = new Chart(canvas, {
+    type: 'bar',
+    data: { labels: labels, datasets: [
+      { label:'入金実績', data: actData, backgroundColor:'#16a34a', stack:'p1' },
+      { label:'入金見込み', data: fcData, backgroundColor:'#f59e0b', stack:'p1' }
+    ]},
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { position:'top' },
+        tooltip: { callbacks: { label: function(ctx){ return ctx.dataset.label+': ¥'+ctx.parsed.y.toLocaleString(); } } }
+      },
+      scales: {
+        x: { stacked: true },
+        y: { stacked: true, ticks: { callback: function(v){ return '¥'+(v/10000).toLocaleString()+'万'; } } }
+      }
+    }
+  });
+}
+
 function _toggleCashflowDetail(ym) {
   var el = document.getElementById('_cfDetail_' + ym);
   if (!el) return;
@@ -11517,11 +11631,11 @@ function generateReportPdf() {
   const preset = document.getElementById('rpPreset').value || 'full';
   // プリセット→セクション有効化
   const sections = {
-    full:     { s1:true, s2:true, s3:true, s4:true, s5:true, s6:true },
-    finance:  { s1:true, s2:false, s3:true, s4:false, s5:false, s6:true },
-    sales:    { s1:true, s2:true, s3:false, s4:true, s5:true, s6:false },
-    external: { s1:true, s2:false, s3:true, s4:false, s5:false, s6:false }
-  }[preset] || { s1:true, s2:true, s3:true, s4:true, s5:true, s6:true };
+    full:     { s1:true, s2:true, s3:true, s4:true, s5:true, s6:true, s7:true },
+    finance:  { s1:true, s2:false, s3:true, s4:false, s5:false, s6:true, s7:true },
+    sales:    { s1:true, s2:true, s3:false, s4:true, s5:true, s6:false, s7:false },
+    external: { s1:true, s2:false, s3:true, s4:false, s5:false, s6:false, s7:false }
+  }[preset] || { s1:true, s2:true, s3:true, s4:true, s5:true, s6:true, s7:true };
 
   const today = _todayLocalISO();
   const branch = (masterData.companyBranches||[]).find(x => x.isDefault && !x.deleted) || (masterData.companyBranches||[]).find(x => !x.deleted) || {};
@@ -11751,6 +11865,60 @@ function _rpAggregate(periodSel) {
     });
   });
 
+  // Section7: 月別入金状況（会計月ベース・当期全体）
+  // 期間決定: periodNo があればその会計年、なければ今期
+  const fy = periodSel.periodNo || Math.max(1, calcPeriod(new Date().getFullYear(), new Date().getMonth()));
+  const fySY = periodStartYear(fy); // 期首年
+  const fyFrom = fySY + '-06-01';
+  const fyTo = (fySY+1) + '-05-31';
+  const nowMonth = todayStr.slice(0,7); // 今月(YYYY-MM)
+  // 会計月12ヶ月のラベル生成
+  const fyMonths = [];
+  for (let i=0; i<12; i++) {
+    const m = 6 + i;
+    const y = fySY + Math.floor((m-1)/12);
+    const mm = ((m-1)%12)+1;
+    fyMonths.push(y + '-' + String(mm).padStart(2,'0'));
+  }
+  const paymentMonthly = {}; // ym -> { actual, forecast }
+  fyMonths.forEach(ym => paymentMonthly[ym] = { actual:0, forecast:0, actualCount:0, forecastCount:0 });
+  let unknownDueForecast = 0, unknownDueCount = 0;
+  activeCases.forEach(c => {
+    if (c.status === '入金済') {
+      const pd = c.paymentDate || '';
+      if (!pd) return;
+      if (pd < fyFrom || pd > fyTo) return;
+      const ym = pd.slice(0,7);
+      if (!paymentMonthly[ym]) paymentMonthly[ym] = { actual:0, forecast:0, actualCount:0, forecastCount:0 };
+      let amt = parseFloat(c.paymentAmount)||0;
+      if (!amt) {
+        let fs = 0;
+        (c.parkingLots||[]).forEach(function(pl){ var r = _plFixedTotalsAllPeriod(pl, c); fs += r.sales||0; });
+        amt = Math.floor(fs * 1.1);
+      }
+      paymentMonthly[ym].actual += amt;
+      paymentMonthly[ym].actualCount++;
+    } else if (c.status === '未請求' || c.status === '請求済') {
+      let fs = 0;
+      (c.parkingLots||[]).forEach(function(pl){ var r = _plFixedTotalsAllPeriod(pl, c); fs += r.sales||0; });
+      const amt = Math.floor(fs * 1.1);
+      if (amt <= 0) return;
+      const pdue = c.paymentDue || '';
+      if (!pdue) {
+        unknownDueForecast += amt; unknownDueCount++; return;
+      }
+      if (pdue < fyFrom || pdue > fyTo) return; // 当期外は集計外
+      const ym = pdue.slice(0,7);
+      if (!paymentMonthly[ym]) paymentMonthly[ym] = { actual:0, forecast:0, actualCount:0, forecastCount:0 };
+      paymentMonthly[ym].forecast += amt;
+      paymentMonthly[ym].forecastCount++;
+    }
+  });
+  const totActual = fyMonths.reduce((s,ym)=>s+paymentMonthly[ym].actual,0);
+  const totForecast = fyMonths.reduce((s,ym)=>s+paymentMonthly[ym].forecast,0);
+  const totActualCount = fyMonths.reduce((s,ym)=>s+paymentMonthly[ym].actualCount,0);
+  const totForecastCount = fyMonths.reduce((s,ym)=>s+paymentMonthly[ym].forecastCount,0);
+
   return {
     s1: { totReq, totOrdered, totLost, totSettled, totNormal, totAdd, totExt,
           siteCount: siteSet.size, customerCount: customerSet.size,
@@ -11761,7 +11929,10 @@ function _rpAggregate(periodSel) {
     s3: { custSalesRows, siteSalesRows },
     s4: { repeatCustomers, allHistoryRows, totCustomers: Object.keys(custHistoryAll).length },
     s5: { statusCounts, lossReasonRows, avgProposalToOrder },
-    s6: { unpaidPLs, unreturnedDeposits, cancelNoticeRows }
+    s6: { unpaidPLs, unreturnedDeposits, cancelNoticeRows },
+    s7: { fyMonths, paymentMonthly, nowMonth, fy, fySY,
+          totActual, totForecast, totActualCount, totForecastCount,
+          unknownDueForecast, unknownDueCount }
   };
 }
 
@@ -11895,6 +12066,39 @@ function _rpBuildHtml(ctx) {
     '</section>';
   }
 
+  // Section7 入金状況
+  let s7Html = '';
+  if (sec.s7 && d.s7) {
+    const s7 = d.s7;
+    const rows = s7.fyMonths.map(ym => {
+      const m = s7.paymentMonthly[ym];
+      const isPast = ym < s7.nowMonth;
+      const isCurrent = ym === s7.nowMonth;
+      const [yy,mm] = ym.split('-');
+      const dispM = yy+'年'+parseInt(mm)+'月';
+      const typeMark = isPast ? '<span style="color:#15803d;font-weight:600">実績</span>' : (isCurrent ? '<span style="color:#ca8a04;font-weight:600">当月</span>' : '<span style="color:#6b7280">見込</span>');
+      const total = m.actual + m.forecast;
+      return '<tr><td>'+dispM+'</td><td>'+typeMark+'</td><td class="num" style="color:#15803d">'+(m.actual?'¥'+fmt(m.actual):'-')+'</td><td class="num" style="color:#6b7280">'+(m.actualCount||'-')+'</td><td class="num" style="color:#b45309">'+(m.forecast?'¥'+fmt(m.forecast):'-')+'</td><td class="num" style="color:#6b7280">'+(m.forecastCount||'-')+'</td><td class="num" style="font-weight:700">'+(total?'¥'+fmt(total):'-')+'</td></tr>';
+    }).join('');
+    const totRow = '<tr style="background:#f3f4f6;font-weight:700"><td colspan="2">合計</td><td class="num" style="color:#15803d">¥'+fmt(s7.totActual)+'</td><td class="num">'+s7.totActualCount+'</td><td class="num" style="color:#b45309">¥'+fmt(s7.totForecast)+'</td><td class="num">'+s7.totForecastCount+'</td><td class="num">¥'+fmt(s7.totActual+s7.totForecast)+'</td></tr>';
+    const unknownHtml = s7.unknownDueCount>0
+      ? '<div style="margin-top:8px;padding:8px 12px;background:#fef3c7;border:1px solid #fde68a;border-radius:6px;font-size:10.5px;color:#78350f">⚠ 入金期日未入力の案件: <b>'+s7.unknownDueCount+'件</b>（見込み合計: ¥'+fmt(s7.unknownDueForecast)+'）は月別集計対象外。入金期日を入力することで月別見込みに反映されます。</div>'
+      : '';
+    s7Html = '<section class="page"><h2>Section 7 入金状況（第'+s7.fy+'期）</h2>'+
+      '<div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);margin-bottom:12px">'+
+        kpi('入金実績（累計）','¥'+fmt(s7.totActual), s7.totActualCount+'件','#15803d')+
+        kpi('入金見込み（残）','¥'+fmt(s7.totForecast), s7.totForecastCount+'件','#b45309')+
+        kpi('当期総入金（予定）','¥'+fmt(s7.totActual+s7.totForecast),'実績＋見込み','#1e3a5f')+
+      '</div>'+
+      '<h3>月別入金推移（棒グラフ）</h3>'+
+      '<div class="chart-box full"><canvas id="rpChartPayment"></canvas></div>'+
+      '<h3 style="margin-top:14px">月別内訳</h3>'+
+      '<table class="rp-table"><thead><tr><th>月</th><th>区分</th><th>入金実績</th><th>件数</th><th>入金見込み</th><th>件数</th><th>合計</th></tr></thead><tbody>'+rows+totRow+'</tbody></table>'+
+      unknownHtml+
+      '<p style="font-size:10px;color:#6b7280;margin-top:6px">※ 実績=入金済ケース（入金日ベース） / 見込み=未請求・請求済ケース（入金期日ベース）／ 税込金額</p>'+
+    '</section>';
+  }
+
   // データ件数
   const activeCasesCount = (cases||[]).filter(c=>!c.deleted).length;
   const activePMCount = (parkingMasters||[]).filter(p=>!p.deleted).length;
@@ -11906,6 +12110,9 @@ function _rpBuildHtml(ctx) {
   const monthlyDataJson = JSON.stringify(d.s2 ? d.s2.monthly : {});
   const custPieLabelsJson = JSON.stringify(d.s2 ? d.s2.custReqRows.slice(0,10).map(r=>r.name) : []);
   const custPieDataJson = JSON.stringify(d.s2 ? d.s2.custReqRows.slice(0,10).map(r=>r.total) : []);
+  const payMonthsJson = JSON.stringify(d.s7 ? d.s7.fyMonths : []);
+  const payMonthlyJson = JSON.stringify(d.s7 ? d.s7.paymentMonthly : {});
+  const payNowMonthJson = JSON.stringify(d.s7 ? d.s7.nowMonth : '');
 
   return '<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8">'+
     '<title>経営レポート - '+esc(ctx.companyName)+' - '+esc(p.label)+'</title>'+
@@ -11954,13 +12161,16 @@ function _rpBuildHtml(ctx) {
       '<div class="meta">出力日: '+ctx.today+'</div>'+
       '<div class="meta">データ件数: 案件 '+activeCasesCount+'件 / 駐車場DB '+activePMCount+'件</div>'+
     '</div>'+
-    s1Html + s2Html + s3Html + s4Html + s5Html + s6Html +
+    s1Html + s2Html + s3Html + s4Html + s5Html + s6Html + s7Html +
     '<div class="footer">このレポートは案件管理システムから自動生成されました。 ／ '+ctx.today+' '+esc(ctx.companyName)+'</div>'+
     '<script>'+
     'var monthlyLabels = '+monthlyLabelsJson+';'+
     'var monthly = '+monthlyDataJson+';'+
     'var custPieLabels = '+custPieLabelsJson+';'+
     'var custPieData = '+custPieDataJson+';'+
+    'var payMonths = '+payMonthsJson+';'+
+    'var payMonthly = '+payMonthlyJson+';'+
+    'var payNowMonth = '+payNowMonthJson+';'+
     'function dispM(l){var p=l.split("-"); return p[0]+"/"+parseInt(p[1]);}'+
     'window.addEventListener("load", function(){ setTimeout(function(){'+
       'if(document.getElementById("rpChartCustPie") && custPieLabels.length){'+
@@ -11980,6 +12190,16 @@ function _rpBuildHtml(ctx) {
         '{label:"依頼台数",data:monthlyLabels.map(function(l){return monthly[l].reqUnits;}),backgroundColor:"#06b6d4"},'+
         '{label:"契約台数",data:monthlyLabels.map(function(l){return monthly[l].contractUnits;}),backgroundColor:"#0ea5e9"}'+
         ']}, options:{responsive:false, animation:false, plugins:{legend:{position:"top"}}}});'+
+      '}'+
+      // 入金状況チャート（実績＝緑／見込み＝黄・積み上げ）
+      'if(document.getElementById("rpChartPayment") && payMonths.length){'+
+        'var pl=payMonths.map(dispM);'+
+        'var actData=payMonths.map(function(m){return payMonthly[m].actual;});'+
+        'var fcData=payMonths.map(function(m){return payMonthly[m].forecast;});'+
+        'new Chart(document.getElementById("rpChartPayment"), {type:"bar", data:{labels:pl, datasets:['+
+        '{label:"入金実績",data:actData,backgroundColor:"#16a34a",stack:"p1"},'+
+        '{label:"入金見込み",data:fcData,backgroundColor:"#f59e0b",stack:"p1"}'+
+        ']}, options:{responsive:false, animation:false, plugins:{legend:{position:"top"}, tooltip:{callbacks:{label:function(ctx){return ctx.dataset.label+": ¥"+ctx.parsed.y.toLocaleString();}}}}, scales:{x:{stacked:true}, y:{stacked:true, ticks:{callback:function(v){return "¥"+(v/10000).toLocaleString()+"万";}}}}}});'+
       '}'+
       // 印刷ダイアログ自動オープン
       'setTimeout(function(){ window.print(); }, 500);'+
